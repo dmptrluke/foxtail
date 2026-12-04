@@ -15,7 +15,7 @@ RUN npm run-script build-${BUILD_MODE}
 
 # Dependencies
 
-FROM dhi.io/python:3.14-debian13-dev AS deps
+FROM dhi.io/python:3.15-debian13-dev AS deps
 WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock ./
@@ -42,7 +42,7 @@ RUN mkdir -p /app/storage/media
 
 # Application (distroless)
 
-FROM dhi.io/python:3.14-debian13 AS app
+FROM dhi.io/python:3.15-debian13 AS app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH="/app/src" \

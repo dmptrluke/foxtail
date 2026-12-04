@@ -10,7 +10,7 @@ A login provider and general community website for the NZ community.
 ### Prerequisites
 
 - [Docker](https://docs.docker.com/get-docker/) (for PostgreSQL and Redis)
-- Python 3.14 with [uv](https://docs.astral.sh/uv/)
+- Python 3.15 with [uv](https://docs.astral.sh/uv/)
 - Node.js 26 LTS with npm
 
 ### Configuration
