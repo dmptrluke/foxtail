@@ -1,10 +1,10 @@
-from datetime import timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.messages import get_messages
 from django.urls import reverse
-from django.utils.timezone import now
+from django.utils.timezone import get_current_timezone_name, now
 
 import pytest
 from published.constants import AVAILABLE
@@ -146,6 +146,28 @@ class TestEventDetailView:
         response = client.get(event.get_absolute_url())
         assert response.status_code == 200
         assert response.context['event'] == event
+
+    @pytest.mark.parametrize(
+        ('day', 'abbreviation'),
+        [(date(2027, 2, 12), 'AEDT'), (date(2027, 7, 12), 'AEST')],
+    )
+    def test_event_times_stay_local_to_venue(self, client, day, abbreviation):
+        event = EventFactory(
+            start=day,
+            start_time=time(10),
+            end_time=time(17),
+            timezone='Australia/Melbourne',
+        )
+        session = client.session
+        session['django_timezone'] = 'Pacific/Auckland'
+        session.save()
+
+        response = client.get(event.get_absolute_url())
+        assert response.status_code == 200
+        assert get_current_timezone_name() == 'Pacific/Auckland'
+        dates = response.content.decode().split('<dl class="event-hero-dates">', 1)[1].split('</dl>', 1)[0]
+        assert f'10:00 AM {abbreviation}' in dates
+        assert f'5:00 PM {abbreviation}' in dates
 
     # show_series is True when event has a series
     def test_show_series_with_series(self, client):

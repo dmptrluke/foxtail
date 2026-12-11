@@ -30,6 +30,28 @@ class Migration(migrations.Migration):
                 max_length=64,
             ),
         ),
+        migrations.AddConstraint(
+            model_name='event',
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    (
+                        'timezone__in',
+                        [
+                            'Pacific/Auckland',
+                            'Pacific/Chatham',
+                            'Australia/Sydney',
+                            'Australia/Melbourne',
+                            'Australia/Brisbane',
+                            'Australia/Adelaide',
+                            'Australia/Perth',
+                            'Australia/Darwin',
+                            'Australia/Hobart',
+                        ],
+                    )
+                ),
+                name='events_event_timezone_valid',
+            ),
+        ),
         migrations.AlterModelOptions(
             name='event',
             options={

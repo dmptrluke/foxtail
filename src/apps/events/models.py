@@ -58,13 +58,6 @@ class EventTimezone(models.TextChoices):
     HOBART = 'Australia/Hobart', 'Hobart'
 
 
-def _local_datetime(day, clock, zone):
-    value = datetime.combine(day, clock, tzinfo=ZoneInfo(zone))
-    # Match PostgreSQL for legacy DST boundaries; validation rejects new ambiguous or imaginary times.
-    alternative = value.replace(fold=1)
-    return alternative if alternative.utcoffset() < value.utcoffset() else value
-
-
 def _in_event_timezone(expression):
     return Func(F('timezone'), expression, function='timezone', output_field=models.DateTimeField())
 
@@ -116,7 +109,7 @@ class EventQuerySet(models.QuerySet):
         started = Q(_starts_at__lte=at)
         ended = Q(_ends_at__lte=at)
         conditions = {
-            EventPhase.UPCOMING: ~started & ~ended,
+            EventPhase.UPCOMING: ~started,
             EventPhase.ONGOING: started & ~ended,
             EventPhase.ENDED: ended,
         }
@@ -196,6 +189,9 @@ class Event(PublishedModel):
 
     class Meta:
         ordering = [_start_expression().asc(), 'pk']
+        constraints = [
+            models.CheckConstraint(condition=Q(timezone__in=EventTimezone.values), name='events_event_timezone_valid'),
+        ]
 
     def clean(self):
         super().clean()
@@ -236,13 +232,13 @@ class Event(PublishedModel):
 
     @property
     def starts_at(self):
-        return _local_datetime(self.start, self.start_time or time.min, self.timezone)
+        return datetime.combine(self.start, self.start_time or time.min, tzinfo=ZoneInfo(self.timezone))
 
     @property
     def ends_at(self):
         if self.end_time is None:
-            return _local_datetime(self.last_day + timedelta(days=1), time.min, self.timezone)
-        return _local_datetime(self.last_day, self.end_time, self.timezone)
+            return datetime.combine(self.last_day + timedelta(days=1), time.min, tzinfo=ZoneInfo(self.timezone))
+        return datetime.combine(self.last_day, self.end_time, tzinfo=ZoneInfo(self.timezone))
 
     @property
     def is_date_only(self):
@@ -253,11 +249,11 @@ class Event(PublishedModel):
         if at.utcoffset() is None:
             raise ValueError('Reference time must be timezone-aware.')
         at = at.astimezone(UTC)
-        if at >= self.ends_at.astimezone(UTC):
-            return EventPhase.ENDED
         if at < self.starts_at.astimezone(UTC):
             return EventPhase.UPCOMING
-        return EventPhase.ONGOING
+        if at < self.ends_at.astimezone(UTC):
+            return EventPhase.ONGOING
+        return EventPhase.ENDED
 
     @property
     def phase(self):
