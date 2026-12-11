@@ -1,14 +1,18 @@
 import html
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
+from enum import StrEnum
+from functools import reduce
+from operator import or_
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Case, Count, Value, When
+from django.db.models import Case, Count, ExpressionWrapper, F, Func, Q, Value, When
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils.formats import date_format
 from django.utils.functional import cached_property
@@ -36,6 +40,48 @@ CURRENCY_CHOICES = [
 ]
 
 
+class EventPhase(StrEnum):
+    UPCOMING = 'upcoming'
+    ONGOING = 'ongoing'
+    ENDED = 'ended'
+
+
+class EventTimezone(models.TextChoices):
+    AUCKLAND = 'Pacific/Auckland', 'New Zealand'
+    CHATHAM = 'Pacific/Chatham', 'Chatham Islands'
+    SYDNEY = 'Australia/Sydney', 'Sydney / Canberra'
+    MELBOURNE = 'Australia/Melbourne', 'Melbourne'
+    BRISBANE = 'Australia/Brisbane', 'Brisbane'
+    ADELAIDE = 'Australia/Adelaide', 'Adelaide'
+    PERTH = 'Australia/Perth', 'Perth'
+    DARWIN = 'Australia/Darwin', 'Darwin'
+    HOBART = 'Australia/Hobart', 'Hobart'
+
+
+def _in_event_timezone(expression):
+    return Func(F('timezone'), expression, function='timezone', output_field=models.DateTimeField())
+
+
+def _start_expression():
+    return _in_event_timezone(
+        ExpressionWrapper(F('start') + Coalesce('start_time', Value(time.min)), output_field=models.DateTimeField())
+    )
+
+
+def _end_expression():
+    last_day = Coalesce('end', 'start')
+    return _in_event_timezone(
+        Case(
+            When(
+                end_time__isnull=True,
+                then=ExpressionWrapper(last_day + Value(timedelta(days=1)), output_field=models.DateTimeField()),
+            ),
+            default=ExpressionWrapper(last_day + F('end_time'), output_field=models.DateTimeField()),
+            output_field=models.DateTimeField(),
+        )
+    )
+
+
 class EventQuerySet(models.QuerySet):
     def update_coordinates(self, pk, address, coords):
         return self.filter(pk=pk, address=address).update(
@@ -51,19 +97,28 @@ class EventQuerySet(models.QuerySet):
         """Select only the fields needed to render an event link (title, URL, date)."""
         return self.only('title', 'slug', 'start', 'publish_status', 'live_as_of')
 
-    def not_ended(self):
-        """Filter to events that haven't ended yet (future or ongoing)."""
-        from django.utils.timezone import localdate
+    def with_phase(self, *phases, at=None):
+        """Filter events by their phase at a particular instant."""
+        at = now() if at is None else at
+        if at.utcoffset() is None:
+            raise ValueError('Reference time must be timezone-aware.')
+        if not phases:
+            return self.none()
 
-        today = localdate()
-        return self.filter(models.Q(start__gte=today) | models.Q(end__gte=today))
+        qs = self.alias(_starts_at=_start_expression(), _ends_at=_end_expression())
+        started = Q(_starts_at__lte=at)
+        ended = Q(_ends_at__lte=at)
+        conditions = {
+            EventPhase.UPCOMING: ~started & ~ended,
+            EventPhase.ONGOING: started & ~ended,
+            EventPhase.ENDED: ended,
+        }
+        return qs.filter(reduce(or_, (conditions[phase] for phase in phases)))
 
-    def ended(self):
-        """Filter to events that have ended."""
-        from django.utils.timezone import localdate
-
-        today = localdate()
-        return self.exclude(models.Q(start__gte=today) | models.Q(end__gte=today))
+    def order_by_start(self, *fields, descending=False):
+        """Order chronologically, optionally within existing groups."""
+        start = _start_expression()
+        return self.order_by(*fields, start.desc() if descending else start.asc(), 'pk')
 
     def for_homepage(self):
         """Select fields and prefetch interests for homepage event cards."""
@@ -73,6 +128,10 @@ class EventQuerySet(models.QuerySet):
             'title',
             'slug',
             'start',
+            'start_time',
+            'end',
+            'end_time',
+            'timezone',
             'location',
             'description_rendered',
             'publish_status',
@@ -100,6 +159,9 @@ class Event(PublishedModel):
     address = models.TextField(blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    timezone = models.CharField(
+        max_length=64, choices=EventTimezone.choices, default=EventTimezone.AUCKLAND, help_text='Dates and times are local to the event.'
+    )
     start = models.DateField()
     start_time = models.TimeField(null=True, blank=True, help_text='Time is optional.')
     end = models.DateField(null=True, blank=True, help_text='End date and time are optional.')
@@ -123,13 +185,24 @@ class Event(PublishedModel):
     objects = EventQuerySet.as_manager()
 
     class Meta:
-        ordering = ['start']
+        ordering = [_start_expression().asc(), 'pk']
 
     def clean(self):
         super().clean()
         errors = {}
         if self.start and self.end and self.end < self.start:
             errors['end'] = 'End date cannot be before start date.'
+        if self.timezone not in EventTimezone.values:
+            errors['timezone'] = 'Select a valid event timezone.'
+        elif self.start:
+            for field, clock, boundary in (
+                ('start_time', self.start_time, self.starts_at),
+                ('end_time', self.end_time, self.ends_at),
+            ):
+                if clock is not None and boundary.replace(fold=0).utcoffset() != boundary.replace(fold=1).utcoffset():
+                    errors[field] = 'This time is ambiguous or does not exist due to daylight saving.'
+            if not errors and self.ends_at.astimezone(UTC) <= self.starts_at.astimezone(UTC):
+                errors['end_time'] = 'The event must end after it starts.'
         if self.series_id:
             try:
                 series_org_id = self.series.organisation_id
@@ -148,14 +221,56 @@ class Event(PublishedModel):
         return reverse('events:detail', kwargs={'year': self.start.year, 'slug': self.slug})
 
     @property
+    def last_day(self):
+        return self.end or self.start
+
+    @property
+    def starts_at(self):
+        return datetime.combine(self.start, self.start_time or time.min, tzinfo=ZoneInfo(self.timezone))
+
+    @property
+    def ends_at(self):
+        if self.end_time is None:
+            return datetime.combine(self.last_day + timedelta(days=1), time.min, tzinfo=ZoneInfo(self.timezone))
+        return datetime.combine(self.last_day, self.end_time, tzinfo=ZoneInfo(self.timezone))
+
+    @property
+    def is_date_only(self):
+        return self.start_time is None and self.end_time is None
+
+    def phase_at(self, at=None):
+        at = now() if at is None else at
+        if at.utcoffset() is None:
+            raise ValueError('Reference time must be timezone-aware.')
+        at = at.astimezone(UTC)
+        if at >= self.ends_at.astimezone(UTC):
+            return EventPhase.ENDED
+        if at < self.starts_at.astimezone(UTC):
+            return EventPhase.UPCOMING
+        return EventPhase.ONGOING
+
+    @property
+    def phase(self):
+        return self.phase_at()
+
+    @property
+    def is_upcoming(self):
+        return self.phase == EventPhase.UPCOMING
+
+    @property
+    def is_ongoing(self):
+        return self.phase == EventPhase.ONGOING
+
+    @property
     def is_ended(self):
-        """Check whether the event has ended, treating a date without a time as inclusive"""
-        end_date = self.end or self.start
-        end_time = self.end_time or datetime.min.time()
-        if not self.end_time:
-            end_date += timedelta(days=1)
-        end = datetime.combine(end_date, end_time, tzinfo=ZoneInfo('Pacific/Auckland'))
-        return end <= now()
+        return self.phase == EventPhase.ENDED
+
+    @property
+    def days_until_start(self):
+        at = now()
+        if self.phase_at(at) != EventPhase.UPCOMING:
+            return None
+        return (self.start - at.astimezone(ZoneInfo(self.timezone)).date()).days
 
     @cached_property
     def structured_data(self):
@@ -166,13 +281,15 @@ class Event(PublishedModel):
             'name': self.title,
             'description': self.description
             or Truncator(html.unescape(strip_tags(self.description_rendered))).chars(200),
-            'startDate': self.start,
+            'startDate': self.starts_at if self.start_time is not None else self.start,
             'url': url,
             'mainEntityOfPage': url,
             'keywords': [tag.name for tag in self.tags.all()],
         }
 
-        if self.end:
+        if self.end_time is not None:
+            data['endDate'] = self.ends_at
+        elif self.end:
             data['endDate'] = self.end
 
         if self.location:
