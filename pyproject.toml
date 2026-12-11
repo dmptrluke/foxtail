@@ -62,6 +62,10 @@ test = [
     "hypothesis>=6.165.5",
 ]
 
+lint = [
+    "ruff==0.17.6",
+]
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "foxtail.settings"
 pythonpath = ["src"]

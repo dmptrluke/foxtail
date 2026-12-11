@@ -1,6 +1,9 @@
+FROM ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 AS uv
+FROM ghcr.io/dmptrluke/healthcheck@sha256:3e9025c3550d94f35f1c565f8e71f89c9492fa4e79e440292ab776a144c460bb AS healthcheck
+
 # Assets
 
-FROM dhi.io/node:26-debian13-dev AS assets
+FROM dhi.io/node:26-debian13-dev@sha256:16766375b9d473df999760ff730a4fa327152bf2daf9bb874fc9b6eaa2a1fe66 AS assets
 ARG BUILD_MODE=production
 ENV NODE_ENV=$BUILD_MODE
 
@@ -15,9 +18,9 @@ RUN npm run-script build-${BUILD_MODE}
 
 # Dependencies
 
-FROM dhi.io/python:3.15-debian13-dev AS deps
+FROM dhi.io/python:3.15-debian13-dev@sha256:c4d84501e4a49ce54b2175597de6b5a79974fe4718f254587af336b5d3e96ba8 AS deps
 WORKDIR /app
-COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
+COPY --from=uv /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-install-project --no-dev
@@ -42,7 +45,7 @@ RUN mkdir -p /app/storage/media
 
 # Application (distroless)
 
-FROM dhi.io/python:3.15-debian13 AS app
+FROM dhi.io/python:3.15-debian13@sha256:404f224b8cd786c97582f346b37ad4ad4db88adf50854a2806f491a5b9e5d23f AS app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH="/app/src" \
@@ -51,7 +54,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY --from=ghcr.io/dmptrluke/healthcheck@sha256:3e9025c3550d94f35f1c565f8e71f89c9492fa4e79e440292ab776a144c460bb /healthcheck /usr/local/bin/healthcheck
+COPY --from=healthcheck /healthcheck /usr/local/bin/healthcheck
 COPY --from=deps /app/.venv /app/.venv
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/static ./static

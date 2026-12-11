@@ -17,15 +17,18 @@ repos:
     -   id: check-added-large-files
         args: ['--maxkb=1024']
 
--   repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # v0.17.6
-    hooks:
-    -   id: ruff
-        args: [--fix]
-    -   id: ruff-format
-
 -   repo: local
     hooks:
+    -   id: ruff
+        name: ruff
+        entry: uv run --isolated --locked --only-group lint ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi, jupyter]
+    -   id: ruff-format
+        name: ruff format
+        entry: uv run --isolated --locked --only-group lint ruff format --force-exclude
+        language: system
+        types_or: [python, pyi, jupyter]
     -   id: biome-check
         name: biome check
         entry: npx biome check --no-errors-on-unmatched
