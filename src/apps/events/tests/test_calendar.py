@@ -1,12 +1,12 @@
 from datetime import date
-from types import SimpleNamespace
 
+from ..models import Event
 from ..templatetags.event_calendar import event_calendar
 
 
 class TestEventCalendar:
     def _make_event(self, start, end=None):
-        return SimpleNamespace(start=start, end=end)
+        return Event(start=start, end=end)
 
     # single-day event shows 7 days (3 pad + 1 event + 3 pad)
     def test_single_day_event(self):

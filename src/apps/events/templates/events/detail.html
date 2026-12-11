@@ -53,17 +53,17 @@
 
             <dl class="event-hero-dates">
                 <div>
-                    <dt>Start{{ event.is_ended|yesno:"ed,s" }}</dt>
-                    <dd>{{ event.start | date:"l, F jS Y" }}{{ event.start_time | time:" \a\t g:i A" }}</dd>
+                    <dt>{{ event.is_upcoming|yesno:"Starts,Started" }}</dt>
+                    <dd>{{ event.start | date:"l, F jS Y" }}{{ event.start_time | time:" \a\t g:i A" }}{% if event.start_time is not None %} {{ event.starts_at.tzname }}{% endif %}</dd>
                 </div>
-                {% if event.end or event.end_time %}
+                {% if event.last_day != event.start or event.end_time is not None %}
                     <div>
                         <dt>End{{ event.is_ended|yesno:"ed,s" }}</dt>
                         <dd>
-                            {% if event.end and event.end != event.start %}
-                                {{ event.end | date:"l, F jS Y" }}{{ event.end_time | time:" \a\t g:i A" }}
-                            {% elif event.end_time %}
-                                Same day at {{ event.end_time | time:"g:i A" }}
+                            {% if event.last_day != event.start %}
+                                {{ event.last_day | date:"l, F jS Y" }}{{ event.end_time | time:" \a\t g:i A" }}{% if event.end_time is not None %} {{ event.ends_at.tzname }}{% endif %}
+                            {% elif event.end_time is not None %}
+                                Same day at {{ event.end_time | time:"g:i A" }} {{ event.ends_at.tzname }}
                             {% endif %}
                         </dd>
                     </div>

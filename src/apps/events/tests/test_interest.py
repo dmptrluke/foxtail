@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.urls import reverse
+from django.utils.timezone import localdate
 
 import pytest
 
@@ -82,3 +85,23 @@ class TestEventInterestToggle:
         client.force_login(user)
         response = client.post(reverse('events:interest', kwargs={'pk': event.pk}))
         assert response.status_code == 404
+
+    def test_ended_event_rejects_new_interest(self, client, user, event):
+        event.start = localdate() - timedelta(days=2)
+        event.save()
+        client.force_login(user)
+        response = client.post(reverse('events:interest', kwargs={'pk': event.pk}), {'status': 'going'})
+        assert response.status_code == 400
+        assert not EventInterest.objects.filter(event=event, user=user).exists()
+
+    def test_ended_event_rejects_change_but_allows_removal(self, client, user, event):
+        event.start = localdate() - timedelta(days=2)
+        event.save()
+        interest = EventInterest.objects.create(event=event, user=user, status='interested')
+        client.force_login(user)
+        url = reverse('events:interest', kwargs={'pk': event.pk})
+        assert client.post(url, {'status': 'going'}).status_code == 400
+        interest.refresh_from_db()
+        assert interest.status == 'interested'
+        assert client.post(url).status_code == 200
+        assert not EventInterest.objects.filter(pk=interest.pk).exists()

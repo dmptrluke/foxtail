@@ -13,7 +13,7 @@ def dashboard_callback(request, context):
     from apps.accounts.models import User
     from apps.blog.models import Comment, Post
     from apps.content.models import Page
-    from apps.events.models import Event
+    from apps.events.models import Event, EventPhase
     from apps.organisations.models import Organisation
 
     now = timezone.now()
@@ -136,7 +136,9 @@ def dashboard_callback(request, context):
     }
 
     # Upcoming events
-    upcoming_events = Event.objects.filter(start__gte=now.date()).select_related('organisation').order_by('start')[:5]
+    upcoming_events = Event.objects.with_phase(EventPhase.UPCOMING, EventPhase.ONGOING, at=now).select_related(
+        'organisation'
+    )[:5]
     events_table = {
         'headers': ['Event', 'Organisation', 'Date'],
         'rows': [

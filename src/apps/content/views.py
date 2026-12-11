@@ -1,7 +1,6 @@
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Q
-from django.utils.timezone import localdate, now
+from django.utils.timezone import now
 from django.views.generic import DetailView, TemplateView
 
 from published.utils import queryset_filter
@@ -9,7 +8,7 @@ from structured_data.views import StructuredDataMixin
 
 from apps.blog.models import Post
 from apps.core.models import SiteSettings
-from apps.events.models import Event, EventInterest
+from apps.events.models import Event, EventPhase
 from apps.organisations.models import Organisation
 
 from .models import Page
@@ -20,47 +19,29 @@ class IndexView(StructuredDataMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        today = localdate()
+        at = now()
         context['show_furconz_welcome_banner'] = self.request.GET.get('utm_source', '').lower() == 'furconz'
 
         context['post_list'] = queryset_filter(Post.objects).all()[:3]
-        event_list = list(queryset_filter(Event.objects).not_ended().for_homepage()[:3])
-        context['event_list'] = event_list
+        events = queryset_filter(Event.objects).with_phase(EventPhase.UPCOMING, EventPhase.ONGOING, at=at)
+        context['event_list'] = list(events.for_homepage()[:3])
 
         context['featured_organisations'] = Organisation.objects.filter(featured=True).with_social_links()[:6]
 
-        if event_list:
-            next_event = event_list[0]
-            end_date = next_event.end or next_event.start
-            context['event_is_live'] = next_event.start <= today <= end_date
-            context['days_until'] = None if context['event_is_live'] else (next_event.start - today).days
-
         if getattr(self.request, 'user', None) and self.request.user.is_authenticated:
-            self._add_dashboard_context(context, today)
+            self._add_dashboard_context(context, events)
 
         return context
 
-    def _add_dashboard_context(self, context, today):
+    def _add_dashboard_context(self, context, events):
         from allauth.mfa.models import Authenticator
 
         user = self.request.user
 
-        user_events = list(
-            EventInterest.objects.filter(user=user)
-            .filter(Q(event__start__gte=today) | Q(event__end__gte=today))
-            .select_related('event')
-            .order_by('event__start')
-        )
+        user_events = list(events.filter(interests__user=user))
         context['user_event_count'] = len(user_events)
-        first_interest = user_events[0] if user_events else None
-        if first_interest:
-            user_next_event = first_interest.event
-            context['user_next_event'] = user_next_event
-            end_date = user_next_event.end or user_next_event.start
-            context['user_next_event_is_live'] = user_next_event.start <= today <= end_date
-            context['user_next_event_days'] = (
-                None if context['user_next_event_is_live'] else (user_next_event.start - today).days
-            )
+        if user_events:
+            context['user_next_event'] = user_events[0]
 
         context['org_count'] = cache.get_or_set('org_count', Organisation.objects.count, 86400)
 

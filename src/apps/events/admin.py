@@ -65,7 +65,7 @@ class EventAdmin(UnfoldModelAdmin):
             'Time and Date',
             {
                 'classes': ['tab'],
-                'fields': ('start', 'start_time', 'end', 'end_time'),
+                'fields': ('timezone', 'start', 'start_time', 'end', 'end_time'),
             },
         ),
         (

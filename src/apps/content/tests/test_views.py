@@ -4,6 +4,7 @@ from django.test import RequestFactory
 from django.utils import timezone
 
 import pytest
+from published.constants import NEVER_AVAILABLE
 
 from apps.blog.models import Post
 from apps.blog.tests.factories import PostFactory
@@ -91,8 +92,7 @@ class TestIndexView:
         view.setup(request_factory.get('/'))
         context = view.get_context_data()
 
-        assert 'days_until' in context
-        assert context['days_until'] >= 0
+        assert context['event_list'][0].days_until_start >= 0
 
     # no events: days_until absent
     def test_days_until_absent_no_events(self, db, request_factory: RequestFactory):
@@ -100,7 +100,7 @@ class TestIndexView:
         view.setup(request_factory.get('/'))
         context = view.get_context_data()
 
-        assert 'days_until' not in context
+        assert not context['event_list']
 
     # ongoing event shows active countdown state instead of negative days
     def test_ongoing_event_countdown_is_live(self, db, request_factory: RequestFactory):
@@ -112,8 +112,8 @@ class TestIndexView:
         view.setup(request_factory.get('/'))
         context = view.get_context_data()
 
-        assert context['event_is_live'] is True
-        assert context['days_until'] is None
+        assert context['event_list'][0].is_ongoing
+        assert context['event_list'][0].days_until_start is None
 
     # authenticated user's ongoing interest event shows active countdown state
     def test_user_next_event_countdown_is_live(self, db, user, request_factory: RequestFactory):
@@ -128,8 +128,20 @@ class TestIndexView:
         view.setup(request)
         context = view.get_context_data()
 
-        assert context['user_next_event_is_live'] is True
-        assert context['user_next_event_days'] is None
+        assert context['user_next_event'].is_ongoing
+        assert context['user_next_event'].days_until_start is None
+
+    def test_dashboard_excludes_unpublished_events(self, user, request_factory):
+        event = EventFactory(publish_status=NEVER_AVAILABLE)
+        EventInterestFactory(event=event, user=user)
+        request = request_factory.get('/')
+        request.user = user
+        view = IndexView()
+        view.setup(request)
+        context = view.get_context_data()
+
+        assert context['user_event_count'] == 0
+        assert 'user_next_event' not in context
 
     # FurcoNZ banner is shown when utm_source is furconz
     def test_furconz_banner_flag_from_utm_source(self, db, request_factory: RequestFactory):

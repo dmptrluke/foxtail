@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, time, timedelta
 
 from django.urls import reverse
 
@@ -36,8 +36,6 @@ class TestGenerateICS:
 
     # multi-day event sets DTEND correctly
     def test_multi_day_event(self):
-        from datetime import timedelta
-
         start = EventFactory.build().start
         event = EventFactory(start=start, end=start + timedelta(days=3), end_time=None)
         from apps.events.ics import generate_ics
@@ -47,6 +45,27 @@ class TestGenerateICS:
         vevent = next(iter(cal.walk('VEVENT')))
         dtend = vevent.get('dtend')
         assert dtend is not None
+
+    @pytest.mark.parametrize(
+        ('start_time', 'end_time'),
+        [(None, None), (time(10), None), (None, time(17)), (time(10), time(17))],
+    )
+    def test_exports_effective_interval(self, start_time, end_time):
+        from apps.events.ics import generate_ics
+
+        event = EventFactory(
+            start=date(2027, 2, 12), start_time=start_time, end_time=end_time, timezone='Australia/Brisbane'
+        )
+        cal = Calendar.from_ical(generate_ics(event))
+        vevent = next(iter(cal.walk('VEVENT')))
+        assert vevent.get('dtstamp') is not None
+        if event.is_date_only:
+            assert vevent.decoded('dtstart') == event.start
+            assert vevent.decoded('dtend') == event.last_day + timedelta(days=1)
+        else:
+            assert vevent.decoded('dtstart') == event.starts_at
+            assert vevent.decoded('dtend') == event.ends_at
+            assert cal.walk('VTIMEZONE')
 
     # special characters in title are handled by the library
     def test_special_characters(self):

@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from unittest.mock import PropertyMock, patch
 from zoneinfo import ZoneInfo
@@ -28,13 +28,15 @@ class TestEventIsEnded:
 
     # event with past end date and no end time is ended
     def test_past_end_date(self, event: Event):
+        event.start = date(2019, 12, 1)
         event.end = date(2019, 12, 2)
         assert event.is_ended is True
 
     # event with past end date and past end time is ended
     def test_past_end_date_with_time(self, event: Event):
+        event.start = date(2019, 12, 1)
         event.end = date(2019, 12, 2)
-        event.end_time = time(12, 30, 0, tzinfo=UTC)
+        event.end_time = time(12, 30)
         assert event.is_ended is True
 
     # event with no end date uses start + 1 day as the boundary
@@ -48,7 +50,7 @@ class TestEventIsEnded:
     def test_no_end_date_with_past_end_time(self, event: Event):
         event.start = now().date() - timedelta(days=1)
         event.end = None
-        event.end_time = time(0, 0, 0, tzinfo=UTC)
+        event.end_time = time(12)
         assert event.is_ended is True
 
     # future event is not ended
@@ -75,8 +77,9 @@ class TestEventStructuredData:
         assert sd['startDate'] == event.start
         assert 'url' in sd
 
-    # endDate is included only when end is set
+    # endDate is included when an end date is supplied
     def test_end_date_included(self, event: Event):
+        event.start = date(2026, 6, 14)
         event.end = date(2026, 6, 15)
         event.__dict__.pop('structured_data', None)
         sd = event.structured_data
@@ -88,6 +91,15 @@ class TestEventStructuredData:
         event.__dict__.pop('structured_data', None)
         sd = event.structured_data
         assert 'endDate' not in sd
+
+    def test_structured_data_explicit_times(self, event: Event):
+        event.start = date(2027, 2, 12)
+        event.start_time = time(10)
+        event.end_time = time(17)
+        event.timezone = 'Australia/Brisbane'
+        data = event.structured_data
+        assert data['startDate'].isoformat() == '2027-02-12T10:00:00+10:00'
+        assert data['endDate'].isoformat() == '2027-02-12T17:00:00+10:00'
 
     # location uses address when available, falls back to location name
     def test_location_address_fallback(self, event: Event):
