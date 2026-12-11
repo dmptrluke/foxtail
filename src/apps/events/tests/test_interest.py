@@ -16,7 +16,9 @@ class TestEventInterestToggle:
     def test_set_interested(self, client, user, event):
         client.force_login(user)
         response = client.post(
-            reverse('events:interest', kwargs={'pk': event.pk}), {'status': 'interested'}, content_type='application/json'
+            reverse('events:interest', kwargs={'pk': event.pk}),
+            {'status': 'interested'},
+            content_type='application/json',
         )
         assert response.status_code == 200
         data = response.json()
