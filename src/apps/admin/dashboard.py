@@ -136,9 +136,9 @@ def dashboard_callback(request, context):
     }
 
     # Upcoming events
-    upcoming_events = (
-        Event.objects.with_phase(EventPhase.UPCOMING, EventPhase.ONGOING, at=now).select_related('organisation')[:5]
-    )
+    upcoming_events = Event.objects.with_phase(EventPhase.UPCOMING, EventPhase.ONGOING, at=now).select_related(
+        'organisation'
+    )[:5]
     events_table = {
         'headers': ['Event', 'Organisation', 'Date'],
         'rows': [
