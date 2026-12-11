@@ -1,8 +1,10 @@
+from datetime import UTC
+
 from django.db.models import F, Q
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404, render
 from django.utils.decorators import method_decorator
-from django.utils.timezone import localdate
+from django.utils.timezone import now
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import DetailView, ListView
@@ -11,6 +13,7 @@ from published.utils import queryset_filter
 from structured_data.views import StructuredDataMixin
 
 from apps.blog.models import Post
+from apps.events.models import EventPhase
 
 from .forms import SocialLinkRedirectForm
 from .models import EventSeries, Organisation, SocialLink
@@ -66,7 +69,7 @@ class OrganisationDetailView(DetailView):
         events = list(
             queryset_filter(org.events.all())
             .with_relations()
-            .order_by(F('series__name').asc(nulls_last=True), '-start')
+            .order_by_start(F('series__name').asc(nulls_last=True), descending=True)
         )
         context['events'] = events
         event_pks = [e.pk for e in events]
@@ -77,9 +80,9 @@ class OrganisationDetailView(DetailView):
             .link_fields()
             .distinct()
         )
-        today = localdate()
-        upcoming = [e for e in events if e.start >= today or (e.end and e.end >= today)]
-        context['next_event'] = min(upcoming, key=lambda e: e.start, default=None)
+        at = now()
+        upcoming = [event for event in events if event.phase_at(at) != EventPhase.ENDED]
+        context['next_event'] = min(upcoming, key=lambda event: (event.starts_at.astimezone(UTC), event.pk), default=None)
         context['has_content'] = bool(org.description_rendered or events or context['posts'] or context['series'])
         return context
 
@@ -94,7 +97,7 @@ class EventSeriesDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         series = self.object
-        events = queryset_filter(series.events.all()).with_relations().order_by('-start')
+        events = queryset_filter(series.events.all()).with_relations().order_by_start(descending=True)
         context['events'] = events
         context['posts'] = (
             queryset_filter(Post.objects).filter(Q(event_series=series) | Q(events__in=events)).link_fields().distinct()
