@@ -26,18 +26,21 @@ class Command(BaseCommand):
 
         geocoded = 0
         errors = 0
+        skipped = 0
 
         for event in events:
             self.stdout.write(f'  {event.title}', ending='')
 
             coords = geocode(event.address, api_key)
             if coords:
-                event.latitude, event.longitude = coords
-                event.save(update_fields=['latitude', 'longitude'])
-                geocoded += 1
-                self.stdout.write(' [geocoded]')
+                if Event.objects.update_coordinates(event.pk, event.address, coords):
+                    geocoded += 1
+                    self.stdout.write(' [geocoded]')
+                else:
+                    skipped += 1
+                    self.stdout.write(' [address changed or event deleted]')
             else:
                 self.stdout.write(' [geocode failed]')
                 errors += 1
 
-        self.stdout.write(self.style.SUCCESS(f'Done: {geocoded} geocoded, {errors} errors.'))
+        self.stdout.write(self.style.SUCCESS(f'Done: {geocoded} geocoded, {errors} errors, {skipped} skipped.'))

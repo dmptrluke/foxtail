@@ -65,3 +65,25 @@ class TestRefreshMaps:
         call_command('refresh_maps', event=event.pk, stdout=out)
         mock_geocode.assert_called_once()
         assert 'geocoded' in out.getvalue()
+
+    @patch('apps.events.management.commands.refresh_maps.geocode')
+    def test_discards_result_if_address_changes(self, mock_geocode, event: Event, settings):
+        settings.MAPTILER_API_KEY = 'test-key'
+        event.address = 'Old address'
+        event.save()
+
+        def change_address(*args):
+            Event.objects.filter(pk=event.pk).update(
+                address='New address', latitude=Decimal('-36.0'), longitude=Decimal('175.0')
+            )
+            return Decimal('-41.0'), Decimal('174.0')
+
+        mock_geocode.side_effect = change_address
+        out = StringIO()
+        call_command('refresh_maps', event=event.pk, stdout=out)
+        mock_geocode.assert_called_once_with('Old address', 'test-key')
+        event.refresh_from_db()
+        assert event.address == 'New address'
+        assert event.latitude == Decimal('-36.0')
+        assert event.longitude == Decimal('175.0')
+        assert '1 skipped' in out.getvalue()

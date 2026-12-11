@@ -37,6 +37,12 @@ CURRENCY_CHOICES = [
 
 
 class EventQuerySet(models.QuerySet):
+    def update_coordinates(self, pk, address, coords):
+        return self.filter(pk=pk, address=address).update(
+            latitude=coords[0],
+            longitude=coords[1],
+        )
+
     def with_relations(self):
         """Select the event's organisation and series"""
         return self.select_related('organisation', 'series')
