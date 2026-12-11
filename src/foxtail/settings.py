@@ -878,12 +878,50 @@ if SENTRY_DSN:
     from sentry_sdk.integrations.django import DjangoIntegration
     from sentry_sdk.integrations.redis import RedisIntegration
 
+    from foxtail.sentry import before_send, before_send_span
+
     _vars = {
         'dsn': SENTRY_DSN,
-        'send_default_pii': env.bool('SENTRY_PII', default=False),
-        'integrations': [DjangoIntegration(cache_spans=True), RedisIntegration()],
+        'integrations': [DjangoIntegration(), RedisIntegration()],
         'traces_sample_rate': env.float('SENTRY_TRACES_SAMPLE_RATE', default=0.2),
-        'profiles_sample_rate': env.float('SENTRY_PROFILES_SAMPLE_RATE', default=0.2),
+        'before_send': before_send,
+        'before_send_span': before_send_span,
+        'data_collection': {
+            'user_info': False,
+            'http_bodies': ['incoming_request'],
+            'cookies': {'mode': 'off'},
+            'http_headers': {
+                'request': {
+                    'mode': 'denylist',
+                    'terms': [
+                        'forwarded',
+                        '-ip',
+                        'remote-',
+                        'via',
+                        '-user',
+                        'referer',
+                        'referrer',
+                        'hx-current-url',
+                    ],
+                },
+            },
+            'url_query_params': {'mode': 'denylist'},
+            'stack_frame_variables': {
+                'mode': 'denylist',
+                'terms': [
+                    'cookie',
+                    'forwarded',
+                    'real_ip',
+                    'ip_address',
+                    'remote_addr',
+                ],
+            },
+            'database_query_data': False,
+            'queues': False,
+            'graphql': {'document': False, 'variables': False},
+            'gen_ai': {'inputs': False, 'outputs': False},
+            'mcp': {'inputs': False, 'outputs': False},
+        },
     }
 
     SENTRY_ENVIRONMENT = env('SENTRY_ENVIRONMENT', default='')
