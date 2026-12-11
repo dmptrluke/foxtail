@@ -130,7 +130,7 @@ class TestApiView:
 
     @pytest.mark.parametrize('body', ['not json', '', '{"key":', b'\xff'])
     def test_malformed_json(self, user, request_factory: RequestFactory, body):
-        request = request_factory.post('/', body, content_type='application/json')
+        request = request_factory.post('/', body, content_type='application/json', CONTENT_TYPE='application/json')
         request.user = user
         response = ConcreteApiView.as_view()(request)
         assert response.status_code == 400

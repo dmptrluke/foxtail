@@ -89,7 +89,12 @@ class TestEventInterestToggle:
     def test_invalid_request_preserves_interest(self, client, user, event, body, content_type, status_code):
         client.force_login(user)
         interest = EventInterest.objects.create(event=event, user=user, status='interested')
-        response = client.post(reverse('events:interest', kwargs={'pk': event.pk}), body, content_type=content_type)
+        response = client.post(
+            reverse('events:interest', kwargs={'pk': event.pk}),
+            body,
+            content_type=content_type,
+            CONTENT_TYPE=content_type,
+        )
         assert response.status_code == status_code
         interest.refresh_from_db()
         assert interest.status == 'interested'
