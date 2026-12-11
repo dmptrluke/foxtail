@@ -38,7 +38,8 @@ ENV GIT_SHA=$GIT_SHA \
     DJANGO_SETTINGS_MODULE=foxtail.settings
 
 COPY --from=assets /app/build ./build
-COPY . .
+COPY src/ ./src/
+COPY assets/static/ ./assets/static/
 RUN SECRET_KEY=build-placeholder SITE_URL=http://localhost CONTACT_EMAILS=noop@localhost \
     django-admin collectstatic --noinput
 RUN mkdir -p /app/storage/media
@@ -59,7 +60,9 @@ COPY --from=deps /app/.venv /app/.venv
 COPY --from=builder /app/build ./build
 COPY --from=builder /app/static ./static
 COPY --from=builder --chown=65532:65532 /app/storage ./storage
-COPY . .
+COPY src/ ./src/
+COPY assets/static/ ./assets/static/
+COPY LICENSE ./
 
 ARG GIT_SHA
 ARG RELEASE_VERSION

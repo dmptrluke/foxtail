@@ -25,3 +25,6 @@ storage
 logs/
 static
 assets/*.json
+src/**/tests/
+src/**/conftest.py
+*.sqlite3
