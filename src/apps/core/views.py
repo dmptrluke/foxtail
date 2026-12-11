@@ -4,7 +4,7 @@ from functools import cached_property
 from textwrap import dedent
 
 from django.conf import settings
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, SuspiciousOperation
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.template import loader
@@ -88,6 +88,12 @@ def test_error(request, code):
     return render(request, template, context=context, status=code)
 
 
+class ApiRequestError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
 class ApiView(View):
     """Base for JSON endpoints. Handles auth, error formatting, and body parsing."""
 
@@ -98,29 +104,41 @@ class ApiView(View):
             return self.error('Authentication required', 403)
         try:
             return super().dispatch(request, *args, **kwargs)
+        except ApiRequestError as exc:
+            return self.error(str(exc), exc.status)
         except Http404:
             return self.error('Not found', 404)
         except PermissionDenied:
             return self.error('Forbidden', 403)
+        except SuspiciousOperation:
+            raise
         except Exception:
-            # API boundary: always return JSON, never leak tracebacks to clients
+            # Do not leak unexpected exception details to clients.
             logger.exception('Unhandled error in %s', self.__class__.__name__)
             return self.error('Internal server error', 500)
 
     def http_method_not_allowed(self, request, *args, **kwargs):
-        return self.error('Method not allowed', 405)
+        response = self.error('Method not allowed', 405)
+        response['Allow'] = ', '.join(self._allowed_methods())
+        return response
 
     @cached_property
     def data(self):
-        if self.request.content_type == 'application/json':
-            try:
-                return json.loads(self.request.body)
-            except json.JSONDecodeError, ValueError:
-                return {}
-        return self.request.POST
+        if self.request.content_type != 'application/json':
+            raise ApiRequestError('Expected application/json', 415)
+
+        try:
+            data = json.loads(self.request.body)
+        except ValueError, RecursionError:
+            raise ApiRequestError('Invalid JSON') from None
+
+        if not isinstance(data, dict):
+            raise ApiRequestError('Expected a JSON object')
+
+        return data
 
     def success(self, data=None, status=200):
-        return JsonResponse(data or {}, status=status)
+        return JsonResponse({} if data is None else data, status=status)
 
     def error(self, message, status=400):
         return JsonResponse({'error': message}, status=status)

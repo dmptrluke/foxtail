@@ -38,7 +38,7 @@ export function initEventInterest() {
                             'Content-Type': 'application/json',
                             'X-CSRFToken': getCsrfToken(),
                         },
-                        body: JSON.stringify({ status: nextStatus || undefined }),
+                        body: JSON.stringify({ status: nextStatus || null }),
                     });
                     if (!res.ok) throw new Error(`Unable to update status. Server responded with ${res.status}`);
                     const data = await res.json();

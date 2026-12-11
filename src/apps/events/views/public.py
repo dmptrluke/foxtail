@@ -136,27 +136,29 @@ class EventDetailView(PublishedDetailMixin, YearMixin, DetailView):
 
 
 class EventInterestToggleView(ApiView):
-    VALID_STATUSES = {EventInterest.INTERESTED, EventInterest.GOING}
+    VALID_STATUSES = (None, EventInterest.INTERESTED, EventInterest.GOING)
 
     def post(self, request, pk):
         event = get_object_or_404(queryset_filter(Event.objects), pk=pk)
-        status = self.data.get('status')
+        if 'status' not in self.data:
+            return self.error('Status is required')
 
-        if status and status not in self.VALID_STATUSES:
+        status = self.data['status']
+        if status not in self.VALID_STATUSES:
             return self.error('Invalid status')
 
-        if status and event.is_ended:
-            return self.error('This event has ended.')
-
-        if status:
-            EventInterest.objects.update_or_create(event=event, user=request.user, defaults={'status': status})
-        else:
+        if status is None:
             EventInterest.objects.filter(event=event, user=request.user).delete()
+        else:
+            if event.is_ended:
+                return self.error('This event has ended.')
+
+            EventInterest.objects.update_or_create(event=event, user=request.user, defaults={'status': status})
 
         count_map = event.interests.status_counts()
         return self.success(
             {
-                'status': status or None,
+                'status': status,
                 'interested_count': count_map.get(EventInterest.INTERESTED, 0),
                 'going_count': count_map.get(EventInterest.GOING, 0),
             }
