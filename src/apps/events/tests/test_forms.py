@@ -22,6 +22,7 @@ class TestEventForm:
                 'description': event.description,
                 'organisation': event.organisation_id,
                 'location': event.location,
+                'timezone': 'Pacific/Auckland',
                 'start': event.start.isoformat(),
                 'publish_status': event.publish_status,
                 'image_ppoi': '0.5x0.5',
