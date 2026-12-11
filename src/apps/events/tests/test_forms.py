@@ -72,6 +72,7 @@ class TestEventForm:
                 'description': 'Event description.',
                 'organisation': organisation.pk,
                 'location': 'Wellington',
+                'timezone': 'Pacific/Auckland',
                 'end': '2026-06-15',
                 'publish_status': AVAILABLE,
                 'image_ppoi': '0.5x0.5',

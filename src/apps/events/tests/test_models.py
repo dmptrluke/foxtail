@@ -75,7 +75,7 @@ class TestEventStructuredData:
         assert sd['startDate'] == event.start
         assert 'url' in sd
 
-    # endDate is included only when end is set
+    # endDate is included when an end date is supplied
     def test_end_date_included(self, event: Event):
         event.end = date(2026, 6, 15)
         event.__dict__.pop('structured_data', None)
@@ -88,6 +88,15 @@ class TestEventStructuredData:
         event.__dict__.pop('structured_data', None)
         sd = event.structured_data
         assert 'endDate' not in sd
+
+    def test_structured_data_explicit_times(self, event: Event):
+        event.start = date(2027, 2, 12)
+        event.start_time = time(10)
+        event.end_time = time(17)
+        event.timezone = 'Australia/Brisbane'
+        data = event.structured_data
+        assert data['startDate'].isoformat() == '2027-02-12T10:00:00+10:00'
+        assert data['endDate'].isoformat() == '2027-02-12T17:00:00+10:00'
 
     # location uses address when available, falls back to location name
     def test_location_address_fallback(self, event: Event):

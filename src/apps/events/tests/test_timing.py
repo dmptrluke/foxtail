@@ -27,9 +27,9 @@ pytestmark = pytest.mark.django_db
         (date(2027, 2, 12), time(10), date(2027, 2, 14), None),
         (date(2027, 2, 12), None, date(2027, 2, 14), time(17)),
         (date(2027, 4, 4), None, None, None),
-        (date(2027, 4, 4), time(1, 30), None, time(3, 30)),
+        (date(2027, 4, 4), time(1, 30), None, time(4, 30)),
         (date(2027, 9, 26), None, None, None),
-        (date(2027, 9, 26), time(1, 30), None, time(3, 30)),
+        (date(2027, 9, 26), time(1, 30), None, time(4, 30)),
     ],
 )
 def test_phase_boundaries(zone, start, start_time, end, end_time):
@@ -142,3 +142,23 @@ def test_homepage_timing_fields_loaded(django_assert_num_queries):
     with django_assert_num_queries(0):
         assert event.is_upcoming
         assert event.days_until_start >= 0
+
+
+@pytest.mark.parametrize(
+    ('zone', 'day', 'clock'),
+    [
+        (EventTimezone.AUCKLAND, date(2027, 4, 4), time(2, 30)),
+        (EventTimezone.AUCKLAND, date(2027, 9, 26), time(2, 30)),
+        (EventTimezone.CHATHAM, date(2027, 4, 4), time(3, 30)),
+        (EventTimezone.SYDNEY, date(2027, 4, 4), time(2, 30)),
+    ],
+)
+def test_legacy_dst_boundary_matches_database(zone, day, clock):
+    event = EventFactory(timezone=zone, start=day, end_time=clock)
+    boundary = event.ends_at.astimezone(UTC)
+    qs = Event.objects.filter(pk=event.pk)
+    before = boundary - timedelta(microseconds=1)
+    assert event.phase_at(before) == EventPhase.ONGOING
+    assert qs.with_phase(EventPhase.ONGOING, at=before).exists()
+    assert event.phase_at(boundary) == EventPhase.ENDED
+    assert qs.with_phase(EventPhase.ENDED, at=boundary).exists()

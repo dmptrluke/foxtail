@@ -82,7 +82,9 @@ class OrganisationDetailView(DetailView):
         )
         at = now()
         upcoming = [event for event in events if event.phase_at(at) != EventPhase.ENDED]
-        context['next_event'] = min(upcoming, key=lambda event: (event.starts_at.astimezone(UTC), event.pk), default=None)
+        context['next_event'] = min(
+            upcoming, key=lambda event: (event.starts_at.astimezone(UTC), event.pk), default=None
+        )
         context['has_content'] = bool(org.description_rendered or events or context['posts'] or context['series'])
         return context
 

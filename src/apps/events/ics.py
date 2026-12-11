@@ -8,6 +8,7 @@ from django.utils.timezone import now
 from icalendar import Calendar
 from icalendar import Event as IcsEvent
 
+
 def generate_ics(event):
     """Generate RFC 5545 compliant ICS calendar data for an event"""
     cal = Calendar()

@@ -58,6 +58,13 @@ class EventTimezone(models.TextChoices):
     HOBART = 'Australia/Hobart', 'Hobart'
 
 
+def _local_datetime(day, clock, zone):
+    value = datetime.combine(day, clock, tzinfo=ZoneInfo(zone))
+    # Match PostgreSQL for legacy DST boundaries; validation rejects new ambiguous or imaginary times.
+    alternative = value.replace(fold=1)
+    return alternative if alternative.utcoffset() < value.utcoffset() else value
+
+
 def _in_event_timezone(expression):
     return Func(F('timezone'), expression, function='timezone', output_field=models.DateTimeField())
 
@@ -160,7 +167,10 @@ class Event(PublishedModel):
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     timezone = models.CharField(
-        max_length=64, choices=EventTimezone.choices, default=EventTimezone.AUCKLAND, help_text='Dates and times are local to the event.'
+        max_length=64,
+        choices=EventTimezone.choices,
+        default=EventTimezone.AUCKLAND,
+        help_text='Dates and times are local to the event.',
     )
     start = models.DateField()
     start_time = models.TimeField(null=True, blank=True, help_text='Time is optional.')
@@ -226,13 +236,13 @@ class Event(PublishedModel):
 
     @property
     def starts_at(self):
-        return datetime.combine(self.start, self.start_time or time.min, tzinfo=ZoneInfo(self.timezone))
+        return _local_datetime(self.start, self.start_time or time.min, self.timezone)
 
     @property
     def ends_at(self):
         if self.end_time is None:
-            return datetime.combine(self.last_day + timedelta(days=1), time.min, tzinfo=ZoneInfo(self.timezone))
-        return datetime.combine(self.last_day, self.end_time, tzinfo=ZoneInfo(self.timezone))
+            return _local_datetime(self.last_day + timedelta(days=1), time.min, self.timezone)
+        return _local_datetime(self.last_day, self.end_time, self.timezone)
 
     @property
     def is_date_only(self):
