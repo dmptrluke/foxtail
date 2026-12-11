@@ -45,6 +45,7 @@ class EventForm(CSPFormMixin, ModelForm):
             'series',
             'location',
             'address',
+            'timezone',
             'start',
             'start_time',
             'end',

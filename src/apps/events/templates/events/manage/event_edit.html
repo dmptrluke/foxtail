@@ -64,6 +64,7 @@
             <div class="col-lg-5">
                 <fieldset class="mb-4">
                     <legend>Dates &amp; Times</legend>
+                    {% select_field form.timezone %}
                     <div class="row">
                         <div class="col-sm-6">{% text_field form.start %}</div>
                         <div class="col-sm-6">{% text_field form.start_time %}</div>

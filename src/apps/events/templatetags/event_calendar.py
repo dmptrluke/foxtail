@@ -13,7 +13,7 @@ def event_calendar(event):
     Shows ~9 days with event days highlighted.
     """
     start = event.start
-    end = event.end or start
+    end = event.last_day
     event_days = {start + timedelta(days=i) for i in range((end - start).days + 1)}
 
     # Show a window of days around the event

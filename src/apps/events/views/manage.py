@@ -20,7 +20,7 @@ class EventManageListView(PermissionMixin, ListView):
     paginate_by = 20
 
     def get_queryset(self):
-        return Event.objects.prefetch_related('tags').order_by('-start')
+        return Event.objects.prefetch_related('tags').order_by_start(descending=True)
 
 
 class _EventFormMixin:

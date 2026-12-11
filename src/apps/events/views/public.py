@@ -1,6 +1,7 @@
 from django.core.cache import cache
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils.timezone import now
 from django.views import View
 from django.views.generic import DetailView, ListView
 from django.views.generic.dates import YearMixin
@@ -12,7 +13,7 @@ from structured_data.views import StructuredDataMixin
 from apps.core.views import ApiView
 
 from ..ics import generate_ics
-from ..models import Event, EventInterest
+from ..models import Event, EventInterest, EventPhase
 
 
 def _event_years():
@@ -35,9 +36,10 @@ class EventListView(StructuredDataMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         published = queryset_filter(Event.objects, self.request.user).with_relations().prefetch_related('tags')
-        upcoming = list(published.not_ended().order_by('start'))
+        at = now()
+        upcoming = list(published.with_phase(EventPhase.UPCOMING, EventPhase.ONGOING, at=at))
         context['upcoming_events'] = upcoming
-        context['past_events'] = published.ended().order_by('-start')
+        context['past_events'] = published.with_phase(EventPhase.ENDED, at=at).order_by_start(descending=True)
         context['featured_event'] = None
         for event in upcoming:
             if event.organisation.is_new_zealand:
@@ -73,8 +75,9 @@ class EventListYearView(StructuredDataMixin, YearMixin, ListView):
             .filter(start__year=year)
             .prefetch_related('tags')
         )
-        context['upcoming_events'] = year_qs.not_ended().order_by('start')
-        context['past_events'] = year_qs.ended().order_by('-start')
+        at = now()
+        context['upcoming_events'] = year_qs.with_phase(EventPhase.UPCOMING, EventPhase.ONGOING, at=at)
+        context['past_events'] = year_qs.with_phase(EventPhase.ENDED, at=at).order_by_start(descending=True)
         context['event_years'] = _event_years()
         return context
 
@@ -141,6 +144,9 @@ class EventInterestToggleView(ApiView):
 
         if status and status not in self.VALID_STATUSES:
             return self.error('Invalid status')
+
+        if status and event.is_ended:
+            return self.error('This event has ended.')
 
         if status:
             EventInterest.objects.update_or_create(event=event, user=request.user, defaults={'status': status})
