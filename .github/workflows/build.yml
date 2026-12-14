@@ -166,11 +166,15 @@ jobs:
     runs-on: [self-hosted, deploy]
     timeout-minutes: 10
     environment: production
+    permissions:
+      attestations: read
     concurrency:
       group: deploy-production
     steps:
       - name: Deploy to production
-        run: sudo -n /opt/foxtail/scripts/deploy-prod.sh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: sudo -n --preserve-env=GH_TOKEN /opt/foxtail/scripts/deploy-prod.sh
 
   sentry-production:
     needs: deploy-production

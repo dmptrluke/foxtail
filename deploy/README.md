@@ -122,11 +122,17 @@ Production runs are serialized. Sentry follows each successful deployment.
   `docker compose config --images` before restarting. Boot jobs should use
   `docker compose up -d` and never invoke the deployment script.
 - The deployment account needs Buildx, Compose with `include` and `--wait`, flock and a
-  recent GitHub CLI with attestation verification. Configure read access to
-  GHCR and GitHub for that account. Keep scripts, configuration and parent
-  directories outside runner write access. Allow only the argument-free sudo
-  command, for example `runner ALL=(root) NOPASSWD: /opt/foxtail/scripts/deploy-prod.sh ""`.
-  Do not forward runner credentials or grant Docker access.
+  recent GitHub CLI with attestation verification.
+  The production step passes its short-lived, read-only attestation token as
+  `GH_TOKEN`. No persistent GitHub CLI login is needed. Keep scripts,
+  configuration and parent directories outside runner write access. Use
+  `visudo` to allow this variable for the deployment command only, replacing
+  `runner` with the actual runner user. Avoid SETENV and Docker access.
+
+  ```sudoers
+  Defaults!/opt/foxtail/scripts/deploy-prod.sh env_keep += "GH_TOKEN"
+  runner ALL=(root) NOPASSWD: /opt/foxtail/scripts/deploy-prod.sh ""
+  ```
 
 The production script resolves `stable` once, verifies the digest, then uses it
 for migrations, app and worker. Only after health checks pass does it replace
