@@ -11,6 +11,7 @@ deploy/
 │   └── Caddyfile         # Edit to add site blocks for each stack
 ├── prod/                 # Production stack
 │   ├── compose.yaml
+│   ├── stack.yaml
 │   └── .env.example
 ├── staging/              # Staging stack
 │   ├── compose.yaml
@@ -41,6 +42,7 @@ For each stack (`prod/` and `staging/`), run steps 3-6:
 cd /opt/foxtail/prod  # or /opt/foxtail/staging
 cp .env.example .env
 # Edit .env -- fill in required values
+# For production, initialize .release.env as described under Continuous Deployment.
 ```
 
 4. Generate a secret key and add it to `.env` (use a different key per stack):
@@ -95,19 +97,39 @@ If you need to use the Cloudflare DNS challenge (e.g. the server isn't publicly 
 
 ## Continuous Deployment
 
-Foxtail has a automated release process.
+Pushes to `master` publish `latest` and deploy staging. For production, push a
+signed annotated version tag such as `v1.2.3`. The signature authorizes the
+release. The build checks the signer, signed tag name and commit before login,
+publishes the versioned image, attests it, then promotes that digest to `stable`.
+Production runs are serialized. Sentry follows each successful deployment.
 
-Pushes to `master` automatically build a Docker image, deploy to staging, then wait
-for manual approval before deploying to production. Sentry releases are created after
-each deploy.
+### One-time release setup
 
-```
-push to master
-  -> build image (cloud runner, pushes to ghcr.io with SHA tag)
-  -> deploy to staging (self-hosted runner)
-  -> create Sentry release (staging)
-  -> deploy to production (requires approval in GitHub UI)
-  -> create Sentry release (production)
-```
+- Set Actions repository variables `RELEASE_PUBLIC_KEY` (ASCII-armored public
+  key from `gpg --armor --export FINGERPRINT`) and `RELEASE_FINGERPRINT`
+  (full uppercase primary fingerprint without spaces). Keep the private key
+  offline from CI. Update the public key when subkeys change or are revoked.
+- Protect release tags and workflow edits. The server trusts this workflow's
+  hosted tag builds. A writer to the registry can still replay a previously
+  attested release. Keep the production environment restricted to release tags.
+  Required reviewers, if configured, add a separate gate after promotion.
+- Install the production script, `compose.yaml` and `stack.yaml` together.
+  In `/opt/foxtail/prod`, create a root-owned `.release.env` (mode 600)
+  containing `IMAGE_DIGEST=sha256:...` with the known-good manifest digest.
+  For a new installation, create an empty `.release.env` and run the deploy
+  script once before normal startup. Keep IMAGE_DIGEST out of `.env` and
+  the shell environment. Compose loads both files via `include`. Check
+  `docker compose config --images` before restarting. Boot jobs should use
+  `docker compose up -d` and never invoke the deployment script.
+- The deployment account needs Buildx, Compose with `include` and `--wait`, flock and a
+  recent GitHub CLI with attestation verification. Configure read access to
+  GHCR and GitHub for that account. Keep scripts, configuration and parent
+  directories outside runner write access. Allow only the argument-free sudo
+  command, for example `runner ALL=(root) NOPASSWD: /opt/foxtail/scripts/deploy-prod.sh ""`.
+  Do not forward runner credentials or grant Docker access.
 
-The pipeline uses a sandboxed GitHub Actions self-hosted runner. Demo scripts are included, but full deployment details are not included in this repository.
+The production script resolves `stable` once, verifies the digest, then uses it
+for migrations, app and worker. Only after health checks pass does it replace
+the saved digest. Failure preserves the previous pin. It does not undo
+migrations or replace containers already started. Check database compatibility
+before recreating services from an older pin.
