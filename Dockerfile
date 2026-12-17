@@ -18,7 +18,7 @@ RUN npm run-script build-${BUILD_MODE}
 
 # Dependencies
 
-FROM dhi.io/python:3.15-debian13-dev@sha256:c4d84501e4a49ce54b2175597de6b5a79974fe4718f254587af336b5d3e96ba8 AS deps
+FROM dhi.io/python:3.15-debian13-dev@sha256:50a78eb4168744687a8850f1ed0d721fd3e7ca61fe803a1bfab846b5055e6f2f AS deps
 WORKDIR /app
 COPY --from=uv /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock ./
@@ -46,7 +46,7 @@ RUN mkdir -p /app/storage/media
 
 # Application (distroless)
 
-FROM dhi.io/python:3.15-debian13@sha256:404f224b8cd786c97582f346b37ad4ad4db88adf50854a2806f491a5b9e5d23f AS app
+FROM dhi.io/python:3.15-debian13@sha256:a16afd4de484fae29fbe9aa4f36631fcde437375cc893d29d9d6276a011634fe AS app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH="/app/src" \
