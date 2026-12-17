@@ -3,7 +3,7 @@ FROM ghcr.io/dmptrluke/healthcheck@sha256:3e9025c3550d94f35f1c565f8e71f89c9492fa
 
 # Assets
 
-FROM dhi.io/node:26-debian13-dev@sha256:16766375b9d473df999760ff730a4fa327152bf2daf9bb874fc9b6eaa2a1fe66 AS assets
+FROM dhi.io/node:26-debian13-dev@sha256:e61155dd101ca43386de1f1e692c45587b67b2044f4bcafb6efacaf3c097b85a AS assets
 ARG BUILD_MODE=production
 ENV NODE_ENV=$BUILD_MODE
 
